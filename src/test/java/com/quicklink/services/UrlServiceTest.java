@@ -26,6 +26,7 @@ import java.sql.SQLException;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 public class UrlServiceTest {
 
@@ -36,8 +37,15 @@ public class UrlServiceTest {
     private UrlService urlService;
 
     @BeforeEach
-    void setUp(){
+    void setUp() {
         MockitoAnnotations.openMocks(this);
+
+        ReflectionTestUtils.setField(
+                urlService,
+                "baseUrl",
+                "http://localhost:8080/"
+        );
+
         when(transactionTemplate.execute(any()))
                 .thenAnswer(invocation -> {
                     TransactionCallback<?> callback = invocation.getArgument(0);

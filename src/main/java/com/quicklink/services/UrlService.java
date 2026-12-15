@@ -9,6 +9,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.security.SecureRandom;
 
@@ -19,6 +20,9 @@ public class UrlService {
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final TransactionTemplate transactionTemplate;
+
+    @Value("${app.base-url}")
+    private String baseUrl;
 
     public UrlService(
             UrlRepository urlRepository,
@@ -45,7 +49,7 @@ public class UrlService {
 
         Url savedUrl = saveUrlWithRetry(originalUrl);
 
-        String shortUrl = "http://localhost:8080/" + savedUrl.getShortCode();
+        String shortUrl = baseUrl + savedUrl.getShortCode();
 
         return new UrlResponseDTO(
                 savedUrl.getId(),
