@@ -6,7 +6,15 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 @Entity
-@Table(name = "tb_url")
+@Table(
+        name = "tb_url",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_shortcode",
+                        columnNames = "short_code"
+                )
+        }
+)
 public class Url {
 
     @Id
@@ -16,7 +24,7 @@ public class Url {
     @Column(nullable = false, length = 2048)
     private String originalUrl;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @Column(nullable = false, length = 10)
     private String shortCode;
 
     private LocalDateTime createdAt;
@@ -73,6 +81,7 @@ public class Url {
         return Objects.hashCode(id);
     }
 
+    @PrePersist
     public void prePersist(){
         createdAt = LocalDateTime.now();
     }

@@ -19,6 +19,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import com.quicklink.exceptions.ResourceNotFoundException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import java.sql.SQLException;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+
 public class UrlServiceTest {
 
     @Mock
@@ -30,7 +38,15 @@ public class UrlServiceTest {
     @BeforeEach
     void setUp(){
         MockitoAnnotations.openMocks(this);
+        when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> {
+                    TransactionCallback<?> callback = invocation.getArgument(0);
+                    return callback.doInTransaction(mock(TransactionStatus.class));
+                });
     }
+
+    @Mock
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void shouldShortenUrlScessFully(){
@@ -42,7 +58,7 @@ public class UrlServiceTest {
         savedUrl.setId(1L);
 
 
-        when(urlRepository.save(any(Url.class))).thenReturn(savedUrl);
+        when(urlRepository.saveAndFlush(any(Url.class))).thenReturn(savedUrl);
         UrlResponseDTO response = urlService.shortenUrl(request);
 
         assertNotNull(response);
@@ -50,7 +66,7 @@ public class UrlServiceTest {
         assertEquals("https://google.com", response.getOriginalUrl());
         assertEquals("ABC123", response.getShortCode());
         assertEquals("http://localhost:8080/ABC123", response.getShortUrl());
-        verify(urlRepository, times(1)).save(any(Url.class));
+        verify(urlRepository, times(1)).saveAndFlush(any(Url.class));
     }
 
     @Test
@@ -59,26 +75,32 @@ public class UrlServiceTest {
         UrlRequestDTO request = new UrlRequestDTO();
         request.setOriginalUrl("https://google.com");
 
-        Url existingUrl = new Url("https://another-site.com", "ABC123");
-
-        when(urlRepository.findByShortCode(anyString()))
-                .thenReturn(
-                        Optional.of(existingUrl),
-                        Optional.empty()
-                );
-
         Url savedUrl = new Url("https://google.com", "XYZ789");
         savedUrl.setId(2L);
 
-        when(urlRepository.save(any(Url.class))).thenReturn(savedUrl);
+        ConstraintViolationException constraintException =
+                new ConstraintViolationException(
+                        "Duplicate short code",
+                        new SQLException("Duplicate key"),
+                        "uk_shortcode"
+                );
+
+        DataIntegrityViolationException collisionException =
+                new DataIntegrityViolationException(
+                        "Duplicate short code",
+                        constraintException
+                );
+
+        when(urlRepository.saveAndFlush(any(Url.class)))
+                .thenThrow(collisionException)
+                .thenReturn(savedUrl);
 
         UrlResponseDTO response = urlService.shortenUrl(request);
 
         assertNotNull(response);
         assertEquals("XYZ789", response.getShortCode());
 
-        verify(urlRepository, times(2)).findByShortCode(anyString());
-        verify(urlRepository, times(1)).save(any(Url.class));
+        verify(urlRepository, times(2)).saveAndFlush(any(Url.class));
     }
 
     @Test
@@ -118,5 +140,39 @@ public class UrlServiceTest {
         assertEquals("URL não encontrada", exception.getMessage());
 
         verify(urlRepository, times(1)).findByShortCode(shortCode);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenMaxAttemptsIsReached(){
+
+        UrlRequestDTO request = new UrlRequestDTO();
+        request.setOriginalUrl("https://google.com");
+
+        ConstraintViolationException constraintException =
+                new ConstraintViolationException(
+                        "Duplicate short code",
+                        new SQLException("Duplicate key"),
+                        "uk_shortcode"
+                );
+
+        DataIntegrityViolationException collisionException =
+                new DataIntegrityViolationException(
+                        "Duplicate short code",
+                        constraintException
+                );
+
+        when(urlRepository.saveAndFlush(any(Url.class)))
+                .thenThrow(collisionException);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> urlService.shortenUrl(request)
+        );
+
+        verify(urlRepository, times(500))
+                .saveAndFlush(any(Url.class));
+
+        verify(urlRepository, never())
+                .findByShortCode(anyString());
     }
 }
